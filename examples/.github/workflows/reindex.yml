@@ -35,7 +35,7 @@ jobs:
             body=$(jq -cn --arg kb "$KB" '{kb: $kb, all: true}')
           else
             # Added, changed and deleted .md files. The server drops deleted paths from the index.
-            mapfile -t paths < <(git diff --name-only "$BEFORE" "$AFTER" -- '*.md')
+            mapfile -t paths < <(git diff --name-only --no-renames "$BEFORE" "$AFTER" -- '*.md')
             [ ${#paths[@]} -eq 0 ] && { echo "No markdown changes."; exit 0; }
             if [ ${#paths[@]} -gt 40 ]; then
               body=$(jq -cn --arg kb "$KB" '{kb: $kb, all: true}')
