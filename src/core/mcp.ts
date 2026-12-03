@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ErrorCode, ListResourcesRequestSchema, McpError, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { KbError } from "./errors.js";
+import type { KbDef } from "./config.js";
 import type { EditOp, KbService } from "./service.js";
 import { InvalidParams, SKILLS_EXTENSION, type Skills } from "./skills.js";
 
@@ -31,9 +32,19 @@ function wrap<A>(fn: (a: A) => Promise<string>): (a: A) => Promise<Reply> {
   };
 }
 
-export function instructions(kbIds: string[]): string {
+/** One line per KB: `- work: <about>`. KBs without `about` show the id only. */
+export function kbLines(kbs: KbDef[]): string {
+  return kbs.map((k) => (k.about ? `- ${k.id}: ${k.about}` : `- ${k.id}`)).join("\n");
+}
+
+const SOURCE_OF_TRUTH =
+  "These KBs are the user's own notes and the source of truth about the user: their people, life, work and projects. Before you answer a question about the user or their affairs, search the matching KB. Prefer the KBs over chat memory and general knowledge.";
+
+export function instructions(kbs: KbDef[]): string {
   return [
-    `This server gives you markdown knowledge bases (KBs): ${kbIds.join(", ")}. Every tool takes \`kb\`.`,
+    `This server gives you markdown knowledge bases (KBs). Every tool takes \`kb\`.`,
+    kbLines(kbs),
+    SOURCE_OF_TRUTH,
     "Load the KB's guide skill (skill://<kb>/<kb>-guide/SKILL.md or the *-guide skill that skills/list shows). If your client has no skills support, call `guide`.",
     "Then use map or search, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
   ].join("\n");
@@ -50,10 +61,12 @@ const invalid = (e: unknown): never => {
 
 export function createMcpServer(service: KbService, skills: Skills, opts: McpOptions = {}): McpServer {
   const kbIds = service.access.ids();
+  const kbs = service.access.config.kbs;
+  const kbList = `KBs:\n${kbLines(kbs)}`;
   const server = new McpServer(
     { name: opts.name ?? "llm-wiki-mcp", version: VERSION },
     {
-      instructions: instructions(kbIds),
+      instructions: instructions(kbs),
       capabilities: {
         resources: {},
         extensions: { [SKILLS_EXTENSION]: { directoryRead: true } },
@@ -84,7 +97,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "search",
     {
-      description: "Full-text search. Ranks exact title first, then title hits, then body hits. Returns kb:path, title, summary and a snippet.",
+      description: `Search the user's own notes, the source of truth about the user, their people, life, work and projects. Use it before you answer a question about the user, and prefer it over chat memory. Full-text: ranks exact title first, then title hits, then body hits. Returns kb:path, title, summary and a snippet.\n${kbList}`,
       inputSchema: {
         kb: kbArg,
         query: z.string().describe("Words to find."),
@@ -100,7 +113,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "read",
     {
-      description: "Read a file. Returns the text and its sha. Pass the sha to edit_page or write_page.",
+      description: `Read a page or file of the user's notes. Returns the text and its sha. Pass the sha to edit_page or write_page.\n${kbList}`,
       inputSchema: {
         kb: kbArg,
         path: z.string().describe("KB-relative path such as wiki/topics/Example.md, a page title, or a prefixed title such as work:Example."),

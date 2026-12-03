@@ -82,6 +82,13 @@ describe("KB access and links", () => {
     expect(() => parseConfig({ kbs: [{ id: "a", reads: ["b"] }] })).toThrow(/unknown KB b/);
     expect(() => parseConfig({ kbs: [{ id: "A" }] })).toThrow(/must match/);
   });
+
+  it("keeps a trimmed about line and refuses a long or non-string one", () => {
+    expect(parseConfig({ kbs: [{ id: "a", about: "  Notes.  " }] }).kbs[0].about).toBe("Notes.");
+    expect(parseConfig({ kbs: [{ id: "a", about: " " }] }).kbs[0]).not.toHaveProperty("about");
+    expect(() => parseConfig({ kbs: [{ id: "a", about: "x".repeat(301) }] })).toThrow(/about must be/);
+    expect(() => parseConfig({ kbs: [{ id: "a", about: 1 }] })).toThrow(/about must be/);
+  });
 });
 
 describe("stampWikiPage", () => {

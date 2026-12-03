@@ -22,7 +22,7 @@ Everything personal lives in configuration, never in the code.
 {
   "kbs": [
     { "id": "work", "repo": "owner/work-kb", "branch": "main", "reads": [] },
-    { "id": "life", "repo": "owner/life-kb", "branch": "main", "reads": ["work"] }
+    { "id": "life", "repo": "owner/life-kb", "branch": "main", "reads": ["work"], "about": "Personal life: family, health, money, home." }
   ],
   "vaults": [
     { "id": "vault", "kind": "local", "path": "~/kb/vault" }
@@ -31,6 +31,7 @@ Everything personal lives in configuration, never in the code.
 ```
 
 - `reads` lists the KBs that a session in this KB may also read and search. Access is one way. In the example, `life` reads `work`, and `work` never reads `life`.
+- `about` (optional, at most 300 characters) says what the KB holds, in one line. The server puts it in its instructions and in the `search` and `read` tool descriptions. The instructions also say that the KBs are the source of truth about the user, and that a client should search them before it answers a question about the user, before it uses chat memory. Describe areas, not topics, so the line stays valid as the KB grows.
 - A page in KB A links to a page in KB B with a prefix: `[[work:Page Title]]`. The server refuses a write that adds a prefixed link to a KB that A may not read.
 - The Worker reads the config from the `KB_CONFIG` variable. The local stdio server reads it from a JSON file given by `--config` or `LLM_WIKI_CONFIG`. In the local config, each KB also has `path`, the local clone.
 - `ALLOWED_GITHUB_LOGINS`: comma-separated GitHub logins that may sign in with OAuth.

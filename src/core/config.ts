@@ -10,6 +10,8 @@ export interface KbDef {
   reads: string[];
   /** Local clone. Used by the stdio server. */
   path?: string;
+  /** What the KB holds, in one line. Clients see it in the server instructions and tool descriptions, so they know when to search it. */
+  about?: string;
 }
 
 export interface VaultDef {
@@ -24,6 +26,7 @@ export interface Config {
 }
 
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const ABOUT_MAX = 300;
 
 export function parseConfig(input: unknown): Config {
   const raw = typeof input === "string" ? JSON.parse(input) : input;
@@ -33,7 +36,11 @@ export function parseConfig(input: unknown): Config {
   const r = raw as { kbs: Partial<KbDef>[]; vaults?: Partial<VaultDef>[] };
   const kbs: KbDef[] = r.kbs.map((k) => {
     if (!k.id || !ID_RE.test(k.id)) throw new Error(`KB id must match ${ID_RE}: ${String(k.id)}`);
-    return { id: k.id, repo: k.repo, branch: k.branch || "main", reads: k.reads ?? [], path: k.path };
+    if (k.about !== undefined && (typeof k.about !== "string" || k.about.length > ABOUT_MAX)) {
+      throw new Error(`KB ${k.id}: about must be a string of at most ${ABOUT_MAX} characters.`);
+    }
+    const about = k.about?.trim() || undefined;
+    return { id: k.id, repo: k.repo, branch: k.branch || "main", reads: k.reads ?? [], path: k.path, ...(about ? { about } : {}) };
   });
   const ids = new Set(kbs.map((k) => k.id));
   if (ids.size !== kbs.length) throw new Error("KB ids must be unique.");

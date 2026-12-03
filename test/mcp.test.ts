@@ -39,6 +39,19 @@ describe("MCP surface", () => {
     expect(client.getInstructions()).toContain("If your client has no skills support, call `guide`.");
   });
 
+  it("tells clients what each KB holds and to prefer it over chat memory", async () => {
+    const ins = client.getInstructions() ?? "";
+    expect(ins).toContain("- work\n- life: Personal life: family, health, money.");
+    expect(ins).toContain("source of truth about the user");
+    expect(ins).toContain("Prefer the KBs over chat memory");
+    const { tools } = await client.listTools();
+    for (const name of ["search", "read"]) {
+      const d = tools.find((t) => t.name === name)?.description ?? "";
+      expect(d).toContain("- life: Personal life: family, health, money.");
+    }
+    expect(tools.find((t) => t.name === "search")?.description).toContain("prefer it over chat memory");
+  });
+
   it("lists every tool with annotations", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(

@@ -45,7 +45,7 @@ You keep raw sources, LLM-maintained pages, an index, a log and a schema file (`
 
 | Name | Where | What |
 |---|---|---|
-| `KB_CONFIG` | `wrangler.jsonc` vars | `{kbs: [{id, repo, branch, reads}], vaults: []}`. Ids: lowercase, digits, dashes. |
+| `KB_CONFIG` | `wrangler.jsonc` vars | `{kbs: [{id, repo, branch, reads, about?}], vaults: []}`. Ids: lowercase, digits, dashes. `about` is one line on what the KB holds. Clients read it to decide when to search the KB. |
 | `ALLOWED_GITHUB_LOGINS` | vars | Comma-separated GitHub logins that may sign in. |
 | `TZ_OFFSET_MINUTES` | vars | Minutes east of UTC for page and log dates. Default `0`. |
 | `GITHUB_TOKEN` | secret | Fine-grained token, Contents read and write on the KB repos only. |

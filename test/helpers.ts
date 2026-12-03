@@ -37,7 +37,7 @@ export const CONFIG = (root: string): Config =>
   parseConfig({
     kbs: [
       { id: "work", repo: "owner/work-kb", path: path.join(root, "work"), reads: [] },
-      { id: "life", repo: "owner/life-kb", path: path.join(root, "life"), reads: ["work"] },
+      { id: "life", repo: "owner/life-kb", path: path.join(root, "life"), reads: ["work"], about: "Personal life: family, health, money." },
     ],
     vaults: [{ id: "vault", kind: "local", path: path.join(root, "vault") }],
   });
