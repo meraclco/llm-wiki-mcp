@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "declaration": false,
+    "sourceMap": true,
+    "rootDir": "src"
+  },
+  "include": ["src/core/**/*.ts", "src/storage/fs.ts", "src/storage/github.ts", "src/index/scan.ts", "src/local/**/*.ts", "src/stdio.ts"]
+}

@@ -1,0 +1,244 @@
+// Builds the MCP server: tools, plus the Skills extension (SEP-2640) over resources.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ErrorCode, ListResourcesRequestSchema, McpError, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { KbError } from "./errors.js";
+import type { EditOp, KbService } from "./service.js";
+import { InvalidParams, SKILLS_EXTENSION, type Skills } from "./skills.js";
+
+export const VERSION = "0.1.0";
+
+export interface McpOptions {
+  name?: string;
+}
+
+const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const REPLACE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false };
+
+const kbArg = z.string().optional().describe("KB id, for example \"work\". Required. Call guide to list the KBs.");
+
+type Reply = { content: { type: "text"; text: string }[]; isError?: boolean };
+
+function wrap<A>(fn: (a: A) => Promise<string>): (a: A) => Promise<Reply> {
+  return async (a: A) => {
+    try {
+      return { content: [{ type: "text", text: await fn(a) }] };
+    } catch (e) {
+      const text = e instanceof KbError ? e.message : `ERROR: ${(e as Error).message ?? String(e)} Try instead: retry once; if it fails again, report the error to the user.`;
+      return { isError: true, content: [{ type: "text", text }] };
+    }
+  };
+}
+
+export function instructions(kbIds: string[]): string {
+  return [
+    `This server gives you markdown knowledge bases (KBs): ${kbIds.join(", ")}. Every tool takes \`kb\`.`,
+    "Load the KB's guide skill (skill://<kb>/<kb>-guide/SKILL.md or the *-guide skill that skills/list shows). If your client has no skills support, call `guide`.",
+    "Then use map or search, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
+  ].join("\n");
+}
+
+const SkillsListRequest = z.object({ method: z.literal("skills/list"), params: z.object({ cursor: z.string().optional() }).passthrough().optional() });
+const SkillsGetRequest = z.object({ method: z.literal("skills/get"), params: z.object({ uri: z.string() }).passthrough() });
+const DirectoryReadRequest = z.object({ method: z.literal("resources/directory/read"), params: z.object({ uri: z.string(), cursor: z.string().optional() }).passthrough() });
+
+const invalid = (e: unknown): never => {
+  if (e instanceof InvalidParams) throw new McpError(ErrorCode.InvalidParams, e.message);
+  throw e;
+};
+
+export function createMcpServer(service: KbService, skills: Skills, opts: McpOptions = {}): McpServer {
+  const kbIds = service.access.ids();
+  const server = new McpServer(
+    { name: opts.name ?? "llm-wiki-mcp", version: VERSION },
+    {
+      instructions: instructions(kbIds),
+      capabilities: {
+        resources: {},
+        extensions: { [SKILLS_EXTENSION]: { directoryRead: true } },
+      },
+    },
+  );
+
+  server.registerTool(
+    "guide",
+    {
+      description: "Start here when your client has no skills support. Returns the KB list with read access, the skills, the KB's guide skill text, its projects and the last 10 log entries.",
+      inputSchema: { kb: kbArg },
+      annotations: RO,
+    },
+    wrap(({ kb }) => service.guide(kb)),
+  );
+
+  server.registerTool(
+    "map",
+    {
+      description: "List the pages of a folder with their one-line summaries. Read this before you open pages.",
+      inputSchema: { kb: kbArg, dir: z.string().optional().describe("KB-relative folder. Default: wiki. A readable KB takes a prefix, for example work:wiki/topics.") },
+      annotations: RO,
+    },
+    wrap(({ kb, dir }) => service.map(service.access.kb(kb).id, dir)),
+  );
+
+  server.registerTool(
+    "search",
+    {
+      description: "Full-text search. Ranks exact title first, then title hits, then body hits. Returns kb:path, title, summary and a snippet.",
+      inputSchema: {
+        kb: kbArg,
+        query: z.string().describe("Words to find."),
+        dir: z.string().optional().describe("Limit to a KB-relative folder, for example wiki/projects."),
+        max: z.number().int().min(1).max(100).optional().describe("Most hits to return. Default: 20."),
+        include_readable: z.boolean().optional().describe("Also search the KBs this KB reads. Default: true."),
+      },
+      annotations: RO,
+    },
+    wrap(({ kb, query, dir, max, include_readable }) => service.search(service.access.kb(kb).id, query, { dir, max, include_readable })),
+  );
+
+  server.registerTool(
+    "read",
+    {
+      description: "Read a file. Returns the text and its sha. Pass the sha to edit_page or write_page.",
+      inputSchema: {
+        kb: kbArg,
+        path: z.string().describe("KB-relative path such as wiki/topics/Example.md, a page title, or a prefixed title such as work:Example."),
+        section: z.string().optional().describe("Return only this heading's section."),
+        offset: z.number().int().min(1).optional().describe("First line. Default: 1."),
+        limit: z.number().int().min(1).max(5000).optional().describe("Number of lines. Default: 400."),
+      },
+      annotations: RO,
+    },
+    wrap(({ kb, path, section, offset, limit }) => service.read(service.access.kb(kb).id, path, { section, offset, limit })),
+  );
+
+  server.registerTool(
+    "project",
+    {
+      description: "Get a project's hub page and subpages by name. With no name, list the projects with kind and status. cwd works only in the local server.",
+      inputSchema: {
+        kb: kbArg,
+        name: z.string().optional().describe("Project name, the hub page title."),
+        cwd: z.string().optional().describe("Absolute path of a code folder. Local server only."),
+      },
+      annotations: RO,
+    },
+    wrap(({ kb, name, cwd }) => service.project(service.access.kb(kb).id, name, cwd)),
+  );
+
+  server.registerTool(
+    "backlinks",
+    {
+      description: "List the pages that link to a page, and the pages that name its title without a link.",
+      inputSchema: { kb: kbArg, page: z.string().describe("Page path or title. A readable KB takes a prefix.") },
+      annotations: RO,
+    },
+    wrap(({ kb, page }) => service.backlinks(service.access.kb(kb).id, page)),
+  );
+
+  server.registerTool(
+    "write_page",
+    {
+      description:
+        "Create a page, or replace one with sha and overwrite: true. One git commit. Allowed in wiki/, documents/, new files in sources/, index.md and log.md. Only .md files. A wiki page needs the header (# Title, **Summary**, **Tags**); the server sets Created and Last Updated.",
+      inputSchema: {
+        kb: kbArg,
+        path: z.string().describe("KB-relative path, for example wiki/topics/Example.md."),
+        content: z.string().describe("Full file text."),
+        sha: z.string().optional().describe("The sha from read. Required to replace a page."),
+        overwrite: z.boolean().optional().describe("Set true to replace an existing page."),
+        message: z.string().optional().describe("Commit message."),
+      },
+      annotations: REPLACE,
+    },
+    wrap(({ kb, path, content, sha, overwrite, message }) => service.writePage(service.access.kb(kb).id, path, content, { sha, overwrite, message })),
+  );
+
+  server.registerTool(
+    "edit_page",
+    {
+      description:
+        "Change part of a page. One git commit. Ops: replace (old_string, new_string), append (text), replace_section (section, content), insert_after_section (section, content), set_metadata (fields). Needs the sha from read. The reply shows the lines around the change.",
+      inputSchema: {
+        kb: kbArg,
+        path: z.string(),
+        sha: z.string().describe("The sha from read."),
+        op: z.enum(["replace", "append", "replace_section", "insert_after_section", "set_metadata"]),
+        old_string: z.string().optional(),
+        new_string: z.string().optional(),
+        old_text: z.string().optional().describe("Same as old_string."),
+        new_text: z.string().optional().describe("Same as new_string."),
+        text: z.string().optional().describe("For append."),
+        section: z.string().optional().describe("Heading text, for replace_section and insert_after_section."),
+        content: z.string().optional().describe("New section body, for replace_section and insert_after_section."),
+        fields: z
+          .record(z.string(), z.union([z.string(), z.array(z.string()), z.null()]))
+          .optional()
+          .describe("For set_metadata: Summary and Tags set header lines; other keys set YAML frontmatter; null removes a key."),
+        message: z.string().optional(),
+      },
+      annotations: WRITE,
+    },
+    wrap((a) => {
+      const op = { ...a } as unknown as EditOp;
+      return service.editPage(service.access.kb(a.kb).id, a.path, a.sha, op, a.message);
+    }),
+  );
+
+  server.registerTool(
+    "append_log",
+    {
+      description: "Append '## [YYYY-MM-DD] type | title' and bullets to log.md. Retries conflicts itself. Call it once after a session that changed the KB.",
+      inputSchema: {
+        kb: kbArg,
+        type: z.string().describe("One lowercase word, for example ingest, query, lint or note."),
+        title: z.string(),
+        bullets: z.array(z.string()).min(1).describe("One fact per bullet."),
+        pages: z.array(z.string()).optional().describe("Page titles touched, without brackets."),
+      },
+      annotations: WRITE,
+    },
+    wrap(({ kb, type, title, bullets, pages }) => service.appendLog(service.access.kb(kb).id, type, title, bullets, pages)),
+  );
+
+  server.registerTool(
+    "index_entry",
+    {
+      description: "Add or replace a page's line '- [[Page]] — summary (#tags)' under a heading of index.md. Retries conflicts itself.",
+      inputSchema: {
+        kb: kbArg,
+        page: z.string().describe("Page title as in its [[link]]."),
+        summary: z.string(),
+        tags: z.array(z.string()).optional(),
+        section: z.string().describe("Exact heading text in index.md, for example wiki/topics/."),
+      },
+      annotations: { ...WRITE, idempotentHint: true },
+    },
+    wrap(({ kb, page, summary, tags, section }) => service.indexEntry(service.access.kb(kb).id, page, summary, section, tags)),
+  );
+
+  server.registerTool(
+    "vault_find",
+    {
+      description: "Find files in a vault (PDFs, scans, images) whose path matches the query. Local server only.",
+      inputSchema: {
+        vault: z.string().optional().describe("Vault id. Default: all vaults."),
+        query: z.string().describe("Words from the file path."),
+        max: z.number().int().min(1).max(500).optional(),
+      },
+      annotations: { ...RO, openWorldHint: false },
+    },
+    wrap(({ vault, query, max }) => service.vaultFind(vault, query, max)),
+  );
+
+  // ---- Skills extension (SEP-2640) ----
+  const low = server.server;
+  low.setRequestHandler(SkillsListRequest, async () => ({ resultType: "complete", skills: await skills.list(kbIds).catch(invalid) }));
+  low.setRequestHandler(SkillsGetRequest, async (req) => ({ resultType: "complete", skill: await skills.get(req.params.uri).catch(invalid) }));
+  low.setRequestHandler(DirectoryReadRequest, async (req) => ({ resultType: "complete", resources: await skills.directory(req.params.uri).catch(invalid) }));
+  low.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: await skills.resources(kbIds) }));
+  low.setRequestHandler(ReadResourceRequestSchema, async (req) => ({ contents: [await skills.read(req.params.uri).catch(invalid)] }));
+
+  return server;
+}
