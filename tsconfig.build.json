@@ -4,7 +4,8 @@
     "types": ["node"],
     "declaration": false,
     "sourceMap": true,
-    "rootDir": "src"
+    "rootDir": "src",
+    "outDir": "dist"
   },
   "include": ["src/core/**/*.ts", "src/storage/fs.ts", "src/storage/github.ts", "src/index/scan.ts", "src/local/**/*.ts", "src/stdio.ts"]
 }

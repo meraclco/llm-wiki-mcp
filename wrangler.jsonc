@@ -1,0 +1,40 @@
+// Cloudflare Worker config. Replace every <PLACEHOLDER> before deploy. See README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "llm-wiki-mcp",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Custom domain. Remove "routes" to use the workers.dev URL.
+  "routes": [{ "pattern": "<KB_DOMAIN>", "custom_domain": true }],
+
+  "d1_databases": [
+    { "binding": "DB", "database_name": "llm-wiki-mcp", "database_id": "<D1_DATABASE_ID>", "migrations_dir": "migrations" }
+  ],
+
+  // One namespace for OAuth state and bot token hashes.
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "<KV_NAMESPACE_ID>" }],
+
+  "vars": {
+    // Your KBs. "reads" is one way: life reads work, work never reads life.
+    "KB_CONFIG": {
+      "kbs": [
+        { "id": "work", "repo": "<OWNER>/work-kb", "branch": "main", "reads": [] },
+        { "id": "life", "repo": "<OWNER>/life-kb", "branch": "main", "reads": ["work"] }
+      ],
+      "vaults": []
+    },
+    // GitHub logins that may sign in with OAuth, comma-separated.
+    "ALLOWED_GITHUB_LOGINS": "<GITHUB_LOGIN>",
+    // Minutes east of UTC for page dates and log dates. 0 = UTC.
+    "TZ_OFFSET_MINUTES": "0"
+  }
+
+  // Secrets (set with `npx wrangler secret put NAME`, never here):
+  //   GITHUB_TOKEN            fine-grained token, contents read and write on the KB repos only
+  //   REINDEX_SECRET          shared with the reindex GitHub Action
+  //   GITHUB_CLIENT_ID        GitHub OAuth App (optional: without the three OAuth secrets, only bot tokens work)
+  //   GITHUB_CLIENT_SECRET
+  //   COOKIE_ENCRYPTION_KEY   32+ random characters; signs remembered consent
+}
