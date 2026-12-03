@@ -1,0 +1,7 @@
+{
+  "kbs": [
+    { "id": "work", "path": "~/kb/work-kb", "reads": [] },
+    { "id": "life", "path": "~/kb/life-kb", "reads": ["work"] }
+  ],
+  "vaults": [{ "id": "vault", "kind": "local", "path": "~/kb/vault" }]
+}

@@ -4,16 +4,28 @@
   "description": "MCP server that gives AI clients read and write access to markdown knowledge bases in git repos",
   "license": "MIT",
   "type": "module",
-  "bin": { "llm-wiki-mcp": "dist/stdio.js" },
-  "files": ["dist", "migrations", "README.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "llm-wiki-mcp": "dist/stdio.js"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "e2e": "node scripts/e2e.mjs"
+    "e2e": "node scripts/e2e.mjs",
+    "reindex": "node scripts/reindex.mjs",
+    "token": "node scripts/token.mjs",
+    "db:migrate": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.0",

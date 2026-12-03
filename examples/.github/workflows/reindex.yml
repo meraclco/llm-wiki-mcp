@@ -1,0 +1,47 @@
+# Copy into each KB repo as .github/workflows/reindex.yml.
+# Repo settings → Secrets and variables → Actions:
+#   secret   REINDEX_SECRET  the same value as the Worker secret
+#   variable LLM_WIKI_URL    for example https://mcp.example.com
+#   variable LLM_WIKI_KB     the KB id of this repo in KB_CONFIG, for example work
+name: reindex
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Re-index every page
+        type: boolean
+        default: true
+
+jobs:
+  reindex:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Send changed pages to the server
+        env:
+          REINDEX_SECRET: ${{ secrets.REINDEX_SECRET }}
+          URL: ${{ vars.LLM_WIKI_URL }}
+          KB: ${{ vars.LLM_WIKI_KB }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.all }}
+        run: |
+          set -euo pipefail
+          if [ "$ALL" = "true" ] || [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            body=$(jq -cn --arg kb "$KB" '{kb: $kb, all: true}')
+          else
+            # Added, changed and deleted .md files. The server drops deleted paths from the index.
+            mapfile -t paths < <(git diff --name-only "$BEFORE" "$AFTER" -- '*.md')
+            [ ${#paths[@]} -eq 0 ] && { echo "No markdown changes."; exit 0; }
+            if [ ${#paths[@]} -gt 40 ]; then
+              body=$(jq -cn --arg kb "$KB" '{kb: $kb, all: true}')
+            else
+              body=$(printf '%s\n' "${paths[@]}" | jq -R . | jq -cs --arg kb "$KB" '{kb: $kb, paths: .}')
+            fi
+          fi
+          sig="sha256=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$REINDEX_SECRET" -hex | sed 's/^.* //')"
+          curl -fsS -X POST "$URL/reindex" -H "Content-Type: application/json" -H "X-Signature: $sig" --data-binary "$body"

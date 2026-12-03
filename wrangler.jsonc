@@ -8,6 +8,8 @@
 
   // Custom domain. Remove "routes" to use the workers.dev URL.
   "routes": [{ "pattern": "<KB_DOMAIN>", "custom_domain": true }],
+  // Lets `wrangler dev` run while "routes" holds a custom domain.
+  "dev": { "host": "localhost" },
 
   "d1_databases": [
     { "binding": "DB", "database_name": "llm-wiki-mcp", "database_id": "<D1_DATABASE_ID>", "migrations_dir": "migrations" }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuse commits that add binary files to a KB repo. PDFs, scans and images belong in a vault.
+# Install: cp examples/hooks/pre-commit <kb-repo>/.git/hooks/pre-commit && chmod +x <kb-repo>/.git/hooks/pre-commit
+# Files under skills/ may be any type (scripts, templates).
+bad=$(git diff --cached --name-only --diff-filter=AM | grep -v '^skills/' | grep -vE '\.md$|^\.github/|^\.gitignore$|^(CLAUDE|AGENTS)\.md$' || true)
+if [ -n "$bad" ]; then
+  echo "pre-commit: this KB holds markdown only. Move these files to a vault:" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  exit 1
+fi
