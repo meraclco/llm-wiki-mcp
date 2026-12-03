@@ -135,13 +135,15 @@ bearer_token_env_var = "KB_TOKEN"   # remove this line and run `codex mcp login 
 LLM_WIKI_URL=https://mcp.example.com LLM_WIKI_TOKEN=kbt_... npm run e2e
 ```
 
-### Claude Code: project context on session start
+### Project context in a code repo
 
-`hooks/claude-session-start.mjs` maps the folder you open (or a git worktree of it) to the project hub whose frontmatter `repo:` matches, and adds the hub's Status, Next steps, Rules, Open questions and subpage list to the session. It reads the local config (`LLM_WIKI_CONFIG` or `~/.config/llm-wiki-mcp/config.json`), needs a local clone per KB, and pulls each clone first (`"hook": {"pull": false}` turns that off). Register it in `~/.claude/settings.json`:
+Give each project hub a `remote:` line in its frontmatter with the git remote URL, for example `remote: git@github.com:owner/shop.git`. Several remotes are comma-separated. Then add one rule to your global `CLAUDE.md` or `AGENTS.md`:
 
-```json
-"SessionStart": [{ "hooks": [{ "type": "command", "command": "node /path/to/llm-wiki-mcp/hooks/claude-session-start.mjs", "timeout": 10 }] }]
+```markdown
+In a code repo, first call the KB tool `project` with `kb: work` and `repo` set to the output of `git remote get-url origin`.
 ```
+
+`project` matches `repo` against `remote:` first. Without a match, it compares the last path segment with the `repo:` and `remote:` values, so a folder path also works. A git worktree has the same remote as its main repo.
 
 ## Tools
 

@@ -116,15 +116,16 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "project",
     {
-      description: "Get a project's hub page and subpages by name. With no name, list the projects with kind and status. cwd works only in the local server.",
+      description: "Get a project's hub page and subpages by name, or by the code repo you work in. With no name and no repo, list the projects with kind and status. In a code repo, call it first with repo set to `git remote get-url origin` (or the main repo path) to load the project's status, next steps, rules and setup. cwd works only in the local server.",
       inputSchema: {
         kb: kbArg,
         name: z.string().optional().describe("Project name, the hub page title."),
+        repo: z.string().optional().describe("Git remote URL (preferred) or the main repo folder path. Matches the hub's `remote:` frontmatter, then the folder name in `repo:`."),
         cwd: z.string().optional().describe("Absolute path of a code folder. Local server only."),
       },
       annotations: RO,
     },
-    wrap(({ kb, name, cwd }) => service.project(service.access.kb(kb).id, name, cwd)),
+    wrap(({ kb, name, cwd, repo }) => service.project(service.access.kb(kb).id, name, cwd, repo)),
   );
 
   server.registerTool(

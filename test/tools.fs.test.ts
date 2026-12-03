@@ -104,6 +104,8 @@ describe("read tools", () => {
     expect(a).toContain("wiki/projects/Alpha/Alpha Plan.md — About Alpha Plan.");
     expect(await svc.project("work", undefined, path.join(fx.repo, "src"))).toContain("Alpha hub.");
     expect(await err(svc.project("work", undefined, fx.root))).toMatch(/^NOT_FOUND/);
+    expect(await svc.project("work", undefined, undefined, `git@github.com:someone/${path.basename(fx.repo)}.git`)).toContain("Alpha hub.");
+    expect(await err(svc.project("work", undefined, undefined, "git@github.com:someone/nothing.git"))).toMatch(/^NOT_FOUND/);
   });
 
   it("backlinks shows links and unlinked mentions, scoped to readable KBs", async () => {

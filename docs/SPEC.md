@@ -62,7 +62,7 @@ Page header (checked on every write to `wiki/`):
 ---
 ```
 
-A page may start with YAML frontmatter before the title. Project hubs use it (`type: project`, `kind`, `status`, `repo`).
+A page may start with YAML frontmatter before the title. Project hubs use it (`type: project`, `kind`, `status`, `repo`, `remote`).
 
 ## Tools
 
@@ -74,7 +74,7 @@ Every tool takes `kb`. A call without `kb` fails with `KB_REQUIRED` and a hint t
 | `map` | `kb, dir?` | Pages of a folder with their one-line summaries. Default `wiki`. `dir` may carry a readable KB prefix (`work:wiki/topics`). |
 | `search` | `kb, query, dir?, max?, include_readable?` | D1 FTS5 search. Ranking: exact title, then title hit, then body hit. A multi-word query with no hits retries with OR. Returns kb, path, title, summary, snippet. `include_readable` (default true) adds hits from KBs in `reads`. |
 | `read` | `kb, path, section?, offset?, limit?` | Text plus `sha`. `section` returns one heading's section. `path` may be a title (`Page Title`) or a prefixed title or path (`work:Page Title`, `work:wiki/x.md`) when the KB may read that KB. |
-| `project` | `kb, name?, cwd?` | Hub page and subpages of a project. `cwd` matches the hub's `repo:` field and works only in the local server; the Worker answers `BAD_INPUT`. Without both, lists projects. |
+| `project` | `kb, name?, cwd?, repo?` | Hub page and subpages of a project. `repo` is a git remote URL or a folder path: it matches the hub's `remote:` field exactly, else the last path segment of `repo:` or `remote:`. More than one hit answers `BAD_INPUT`. `cwd` matches the hub's `repo:` field and works only in the local server; the Worker answers `BAD_INPUT`. Without a name, `cwd` or `repo`, lists projects. |
 | `backlinks` | `kb, page` | Pages that link to the page, and pages that name its title without a link. |
 | `write_page` | `kb, path, content, sha?, overwrite?, message?` | A new page needs no sha. Replacing needs `sha` and `overwrite: true`. Stamps `Last Updated`. Reply: commit, backlinks, unlinked mentions. |
 | `edit_page` | `kb, path, sha, op, ...` | Ops: `replace` (`old_string`/`new_string`, also `old_text`/`new_text`), `append`, `replace_section`, `insert_after_section`, `set_metadata`. Reply shows 5 lines around the change. |

@@ -1,5 +1,6 @@
 // The tools. Each method takes plain arguments and returns the reply text.
 // No MCP, file system or network code here: storage and index come in through interfaces.
+import { matchRepo } from "./repomatch.js";
 import { parseDocument } from "yaml";
 import { Access, type Config } from "./config.js";
 import { conflict, KbError, notFound } from "./errors.js";
@@ -166,26 +167,32 @@ export class KbService {
     });
   }
 
-  async project(kb: string, name?: string, cwd?: string): Promise<string> {
+  async project(kb: string, name?: string, cwd?: string, repo?: string): Promise<string> {
     this.access.kb(kb);
     const all = await this.projects(kb);
-    if (!name && !cwd) {
+    if (!name && !cwd && !repo) {
       if (!all.length) return `No project pages in ${kb}:wiki/projects/.`;
       return all
         .map((p) => {
           const m = p.meta;
           const tag = m.kind || m.status ? ` [${m.kind ?? "?"}/${m.status ?? "?"}]` : "";
-          return `- ${stem(p.path)}${tag}${m.repo ? ` repo: ${m.repo}` : ""} — ${p.summary.slice(0, 160)}`;
+          return `- ${stem(p.path)}${tag}${m.remote ? ` remote: ${m.remote}` : m.repo ? ` repo: ${m.repo}` : ""} — ${p.summary.slice(0, 160)}`;
         })
         .join("\n");
     }
     let p: PageRow | null | undefined;
     if (name) p = all.find((x) => stem(x.path).toLowerCase() === name.toLowerCase() || x.title.toLowerCase() === name.toLowerCase());
-    else if (cwd) {
+    else if (repo) {
+      const hits = matchRepo(repo, all);
+      if (hits.length > 1) {
+        throw new KbError("BAD_INPUT", `${hits.length} projects match ${repo}: ${hits.map((h) => stem(h.path)).join(", ")}.`, "pass the project `name` instead.");
+      }
+      p = hits[0];
+    } else if (cwd) {
       if (!this.d.local) throw new KbError("BAD_INPUT", "`cwd` works only in the local server.", "pass the project `name` instead.");
       p = await this.d.local.projectForCwd(cwd, all);
     }
-    if (!p) throw notFound(`A project page for ${name ?? cwd}`, "call project with no name and no cwd to list the projects.");
+    if (!p) throw notFound(`A project page for ${name ?? repo ?? cwd}`, "call project with no name to list the projects, or add `remote:` with the git remote URL to the hub frontmatter.");
     const hub = await this.readText(this.storage(kb), kb, p.path);
     let sub = "";
     const folder = p.path.split("/").length === 4;
