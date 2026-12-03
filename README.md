@@ -135,6 +135,14 @@ bearer_token_env_var = "KB_TOKEN"   # remove this line and run `codex mcp login 
 LLM_WIKI_URL=https://mcp.example.com LLM_WIKI_TOKEN=kbt_... npm run e2e
 ```
 
+### Claude Code: project context on session start
+
+`hooks/claude-session-start.mjs` maps the folder you open (or a git worktree of it) to the project hub whose frontmatter `repo:` matches, and adds the hub's Status, Next steps, Rules, Open questions and subpage list to the session. It reads the local config (`LLM_WIKI_CONFIG` or `~/.config/llm-wiki-mcp/config.json`), needs a local clone per KB, and pulls each clone first (`"hook": {"pull": false}` turns that off). Register it in `~/.claude/settings.json`:
+
+```json
+"SessionStart": [{ "hooks": [{ "type": "command", "command": "node /path/to/llm-wiki-mcp/hooks/claude-session-start.mjs", "timeout": 10 }] }]
+```
+
 ## Tools
 
 `guide`, `map`, `search`, `read`, `project`, `backlinks`, `write_page`, `edit_page`, `append_log`, `index_entry`, `vault_find`. Every tool except `vault_find` takes `kb`. Errors start with a code and end with what to do next, for example `REVISION_CONFLICT: … Try instead: read the page, merge your change, and write again with the new sha.` Details are in the spec.
