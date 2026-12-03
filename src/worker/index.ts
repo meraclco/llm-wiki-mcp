@@ -61,6 +61,10 @@ export default {
       return handleMcp(request, env, `bot/${bot.name}`);
     }
 
+    // Some clients (ChatGPT) read the metadata at the root path and treat a 404 there as a dead server.
+    if (oauthConfigured(env) && url.pathname === "/.well-known/oauth-protected-resource") {
+      return json(200, { resource: `${origin}/mcp`, authorization_servers: [origin], bearer_methods_supported: ["header"] });
+    }
     if (oauthConfigured(env)) return (await oauthProvider(origin)).fetch(request, env, ctx);
 
     // Bearer tokens only: OAuth secrets are absent.

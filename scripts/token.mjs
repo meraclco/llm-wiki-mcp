@@ -12,7 +12,9 @@ const where = args.includes("--local") ? "--local" : "--remote";
 const [cmd, name] = args.filter((a) => !a.startsWith("--"));
 const BINDING = "OAUTH_KV";
 
-const wrangler = (...a) => execFileSync("npx", ["wrangler@4", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+// WRANGLER_CONFIG=<file> selects a deploy config other than wrangler.jsonc.
+const cfg = process.env.WRANGLER_CONFIG ? ["-c", process.env.WRANGLER_CONFIG] : [];
+const wrangler = (...a) => execFileSync("npx", ["wrangler@4", ...a, ...cfg], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 function list() {
   const out = wrangler("kv", "key", "list", "--binding", BINDING, "--prefix", "bot:", where);

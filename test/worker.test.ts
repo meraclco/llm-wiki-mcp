@@ -55,6 +55,13 @@ describe("Worker", () => {
     expect(await meta.json()).toMatchObject({ resource: `${BASE}/mcp` });
   });
 
+  it("serves protected-resource metadata at the root path when OAuth is configured", async () => {
+    const oauthEnv = { ...env, GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret", COOKIE_ENCRYPTION_KEY: "k".repeat(32) };
+    const meta = await worker.fetch(new Request(`${BASE}/.well-known/oauth-protected-resource`), oauthEnv, ctx);
+    expect(meta.status).toBe(200);
+    expect(await meta.json()).toMatchObject({ resource: `${BASE}/mcp`, authorization_servers: [BASE] });
+  });
+
   it("serves MCP to a bot token, statelessly", async () => {
     const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
     expect(init.status).toBe(200);

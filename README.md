@@ -71,6 +71,8 @@ Each write goes to a temp file, is renamed into place, and is committed alone wi
 
 You need a Cloudflare account and, for a custom domain, a zone on Cloudflare.
 
+In a public fork, keep your real values out of git. Copy `wrangler.jsonc` to `wrangler.deploy.jsonc` (git-ignored), fill that copy, and add `-c wrangler.deploy.jsonc` to each `wrangler` command below. The token script reads the same file from `WRANGLER_CONFIG=wrangler.deploy.jsonc`.
+
 1. `npm install`, then `npx wrangler login`.
 2. `npx wrangler d1 create llm-wiki-mcp`. Copy the id to `<D1_DATABASE_ID>` in `wrangler.jsonc`.
 3. `npx wrangler kv namespace create OAUTH_KV`. Copy the id to `<KV_NAMESPACE_ID>`.
