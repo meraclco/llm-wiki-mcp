@@ -44,8 +44,22 @@ export async function handleMcp(request: Request, env: Env, client: string, fetc
     client,
     tzOffsetMinutes: Number(env.TZ_OFFSET_MINUTES ?? 0) || 0,
   });
+  await logMethods(request, client);
   const server = createMcpServer(service, b.skills);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);
+}
+
+/** Logs each JSON-RPC method (and tool name) per request, so `wrangler tail` shows what a client asks for. No arguments are logged. */
+async function logMethods(request: Request, client: string): Promise<void> {
+  if (request.method !== "POST") return;
+  try {
+    const body = (await request.clone().json()) as unknown;
+    const msgs = (Array.isArray(body) ? body : [body]) as { method?: string; params?: { name?: string; clientInfo?: { name?: string; version?: string } } }[];
+    const calls = msgs.map((m) => (m.method === "tools/call" ? `tools/call:${m.params?.name}` : m.method === "initialize" ? `initialize:${m.params?.clientInfo?.name}/${m.params?.clientInfo?.version}` : (m.method ?? "response")));
+    console.log(JSON.stringify({ mcp: calls, client }));
+  } catch {
+    // A body that is not JSON goes to the transport, which answers the error.
+  }
 }
