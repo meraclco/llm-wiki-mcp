@@ -147,7 +147,7 @@ In a code repo, first call the KB tool `project` with `kb: work` and `repo` set 
 
 ## Tools
 
-`guide`, `map`, `search`, `read`, `project`, `backlinks`, `write_page`, `edit_page`, `append_log`, `index_entry`, `vault_find`. Every tool except `vault_find` takes `kb`. Errors start with a code and end with what to do next, for example `REVISION_CONFLICT: … Try instead: read the page, merge your change, and write again with the new sha.` Details are in the spec.
+`guide`, `map`, `search`, `grep`, `read`, `project`, `backlinks`, `write_page`, `edit_page`, `append_log`, `index_entry`, `vault_find`. Every tool except `vault_find` takes `kb`. Errors start with a code and end with what to do next, for example `REVISION_CONFLICT: … Try instead: read the page, merge your change, and write again with the new sha.` Details are in the spec.
 
 ## Skills over MCP (SEP-2640)
 

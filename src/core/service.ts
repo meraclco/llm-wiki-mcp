@@ -12,6 +12,10 @@ import { context, findSection } from "./sections.js";
 import type { Skills } from "./skills.js";
 import { commitMessage, type ReadResult, type Storage } from "./storage.js";
 
+/** Told to the agent on every miss: a miss is not proof that the notes lack it. */
+export const MISS_HINT =
+  "A miss does not prove the notes lack it. Before you tell the user so: try other words or one key word, grep a short phrase, and read the project hub and log.md.";
+
 export interface LocalFeatures {
   /** Map a working folder to the project whose `repo:` frontmatter contains it. */
   projectForCwd(cwd: string, projects: PageRow[]): Promise<PageRow | null>;
@@ -135,10 +139,37 @@ export class KbService {
     const kbs = opts.include_readable === false ? [kb] : this.access.readable(kb);
     const dir = opts.dir ? normalizePath(opts.dir, { allowRoot: true }) : undefined;
     const hits = await this.d.index.search(kbs, query, { dir, max: Math.min(Math.max(opts.max ?? 20, 1), 100) });
-    if (!hits.length) return `No matches for "${query}" in ${kbs.join(", ")}.`;
-    return hits
+    if (!hits.length) return `No matches for "${query}" in ${kbs.join(", ")}. ${MISS_HINT}`;
+    const max = Math.min(Math.max(opts.max ?? 20, 1), 100);
+    const out = hits
       .map((h) => `${h.kb}:${h.path} — ${h.title || stem(h.path)}${h.summary ? ` — ${h.summary.slice(0, 200)}` : ""}\n    ${h.snippet}`)
       .join("\n");
+    return hits.length >= max ? `${out}\n(${hits.length} hits shown. More may exist: raise max, set dir, or grep a short phrase.)` : out;
+  }
+
+  /** Lines that contain `text`, case-insensitive, newest pages first. */
+  async grep(kb: string, text: string, opts: { dir?: string; max?: number; include_readable?: boolean } = {}): Promise<string> {
+    this.access.kb(kb);
+    const needle = text?.trim();
+    if (!needle) throw new KbError("BAD_INPUT", "The text is empty.", "pass a word or a short phrase, for example 'LinkedIn post'.");
+    const kbs = opts.include_readable === false ? [kb] : this.access.readable(kb);
+    const dir = opts.dir ? normalizePath(opts.dir, { allowRoot: true }) : "";
+    const max = Math.min(Math.max(opts.max ?? 50, 1), 500);
+    const n = needle.toLowerCase();
+    const rows = await this.d.index.candidates(kbs, needle, 300, dir);
+    if (!rows.length) return `No line contains "${needle}" in ${kbs.join(", ")}. ${MISS_HINT}`;
+    const out: string[] = [];
+    let total = 0;
+    for (const r of rows) {
+      r.body.split("\n").forEach((line, i) => {
+        if (!line.toLowerCase().includes(n)) return;
+        total++;
+        if (out.length < max) out.push(`${r.kb}:${r.path}:${i + 1}: ${line.trim().slice(0, 400)}`);
+      });
+    }
+    const head = `${total} lines in ${rows.length} pages${rows.length >= 300 ? " (first 300 pages)" : ""}, newest pages first.`;
+    const tail = total > out.length ? `\n(${total - out.length} more lines: raise max, set dir, or use a longer phrase.)` : "";
+    return `${head}\n${out.join("\n")}${tail}`;
   }
 
   async read(kb: string, ref: string, opts: { section?: string; offset?: number; limit?: number } = {}): Promise<string> {

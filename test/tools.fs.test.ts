@@ -64,6 +64,21 @@ describe("read tools", () => {
     expect(await svc.search("work", "starter zebra")).toContain("Pricing.md");
   });
 
+  it("search tells the agent that a miss is not proof", async () => {
+    expect(await svc.search("work", "zebra")).toContain("A miss does not prove the notes lack it");
+    expect(await svc.search("work", "pricing", { max: 1 })).toContain("More may exist");
+  });
+
+  it("grep returns matching lines with kb, path and line number", async () => {
+    const g = await svc.grep("work", "starter plan");
+    expect(g).toMatch(/^1 lines in 1 pages/);
+    expect(g).toMatch(/^work:wiki\/topics\/Pricing\.md:\d+: Starter plan costs 49 per month\.$/m);
+    expect(await svc.grep("life", "starter plan")).toContain("work:wiki/topics/Pricing.md");
+    expect(await svc.grep("life", "starter plan", { include_readable: false })).toContain("No line contains");
+    expect(await svc.grep("work", "pricing", { dir: "wiki/projects" })).toContain("No line contains");
+    expect(await svc.grep("work", "pricing", { max: 1 })).toContain("more lines");
+  });
+
   it("search includes readable KBs one way only", async () => {
     expect(await svc.search("life", "pricing")).toContain("work:wiki/topics/Pricing.md");
     expect(await svc.search("life", "pricing", { include_readable: false })).not.toMatch(/^work:/m);

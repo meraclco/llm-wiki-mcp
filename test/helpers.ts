@@ -73,7 +73,8 @@ export function makeFixture() {
 /** D1 API over node:sqlite, for tests. */
 export function d1(): D1Like & { db: DatabaseSync } {
   const db = new DatabaseSync(":memory:");
-  db.exec(fs.readFileSync(path.join(import.meta.dirname, "..", "migrations", "0001_pages.sql"), "utf8"));
+  const dir = path.join(import.meta.dirname, "..", "migrations");
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
   const stmt = (sql: string, args: unknown[] = []): D1StatementLike => ({
     bind: (...v: unknown[]) => stmt(sql, v),
     all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),

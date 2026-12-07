@@ -69,7 +69,7 @@ describe("Worker", () => {
     expect(ij.result.capabilities.extensions["io.modelcontextprotocol/skills"]).toEqual({ directoryRead: true });
 
     const list = (await (await rpc("tools/list", {})).json()) as { result: { tools: unknown[] } };
-    expect(list.result.tools).toHaveLength(11);
+    expect(list.result.tools).toHaveLength(12);
 
     const w = (await (await rpc("tools/call", { name: "write_page", arguments: { kb: "work", path: "wiki/topics/Bot.md", content: "# Bot\n\n**Summary**: b.\n**Tags**: #t\n" } })).json()) as {
       result: { content: { text: string }[] };

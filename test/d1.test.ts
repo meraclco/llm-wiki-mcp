@@ -44,4 +44,38 @@ describe("D1Index (FTS5)", () => {
     await idx.remove("work", "wiki/topics/Pricing.md");
     expect((await idx.search(["work"], "pricing", { max: 10 })).length).toBe(0);
   });
+
+  it("stems English words and skips stop words", async () => {
+    const idx = await make();
+    await idx.upsert("work", "log.md", "# Log\n\n## [2026-12-04] note | Done\n- LinkedIn post 1 published.\n");
+    expect((await idx.search(["work"], "posted on LinkedIn", { max: 10 }))[0].path).toBe("log.md");
+    expect((await idx.search(["work"], "publishing", { max: 10 }))[0].path).toBe("log.md");
+  });
+
+  it("ranks a page with the phrase, and a recent page, above older body hits", async () => {
+    const idx = new D1Index(d1());
+    const old = (t: string, body: string) => page(t, body).replace(/2026-01-01/g, "2025-01-01");
+    for (let i = 0; i < 12; i++) await idx.upsert("work", `wiki/topics/Old ${i}.md`, old(`Old ${i}`, "LinkedIn engagers of a post. LinkedIn, post, LinkedIn."));
+    await idx.upsert("work", "wiki/projects/Hub.md", page("Hub", "4. Done: LinkedIn post 1 (TAS-35)."));
+    expect((await idx.search(["work"], "LinkedIn post", { max: 10 }))[0].path).toBe("wiki/projects/Hub.md");
+    // Among pages that all hold the phrase, a page changed this week moves up.
+    for (let i = 0; i < 3; i++) await idx.upsert("work", `wiki/topics/Phrase ${i}.md`, old(`Phrase ${i}`, "LinkedIn post. LinkedIn post. LinkedIn post."));
+    await idx.upsert("work", "wiki/projects/Hub.md", page("Hub", "4. Done: LinkedIn post 1.").replace(/2026-01-01/g, new Date().toISOString().slice(0, 10)));
+    expect((await idx.search(["work"], "LinkedIn post", { max: 10 }))[0].path).toBe("wiki/projects/Hub.md");
+  });
+
+  it("tops up an AND result with OR hits", async () => {
+    const idx = await make();
+    const hits = await idx.search(["work"], "starter menu", { max: 10 });
+    expect(hits.map((h) => h.path).sort()).toEqual(["wiki/topics/Notes.md", "wiki/topics/Pricing.md"]);
+  });
+
+  it("stores the page date and lists candidates under a folder, newest first", async () => {
+    const idx = await make();
+    await idx.upsert("work", "wiki/topics/New.md", page("New", "pricing now").replace(/2026-01-01/g, "2026-12-01"));
+    const c = await idx.candidates(["work"], "pricing", 10, "wiki/topics");
+    expect(c[0].path).toBe("wiki/topics/New.md");
+    expect(c[0].date).toBe("2026-12-01");
+    expect((await idx.candidates(["work"], "pricing", 10, "wiki/projects")).length).toBe(0);
+  });
 });

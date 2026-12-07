@@ -55,7 +55,7 @@ describe("MCP surface", () => {
   it("lists every tool with annotations", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["append_log", "backlinks", "edit_page", "guide", "index_entry", "map", "project", "read", "search", "vault_find", "write_page"].sort(),
+      ["append_log", "backlinks", "edit_page", "grep", "guide", "index_entry", "map", "project", "read", "search", "vault_find", "write_page"].sort(),
     );
     for (const t of tools) {
       expect(t.annotations).toMatchObject({ readOnlyHint: expect.any(Boolean), destructiveHint: expect.any(Boolean), idempotentHint: expect.any(Boolean), openWorldHint: expect.any(Boolean) });

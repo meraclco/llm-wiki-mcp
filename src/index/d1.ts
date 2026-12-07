@@ -1,6 +1,6 @@
 // D1Index: the page index in Cloudflare D1 with FTS5. Schema: migrations/0001_pages.sql.
 import { pageMeta } from "../core/header.js";
-import { rankByTitle, snippetOf, terms, type BodyRow, type PageIndex, type PageRow, type SearchHit, type SearchOptions } from "../core/pageindex.js";
+import { keyTerms, pageDate, phraseOf, rankHits, snippetOf, hasPhrase, type BodyRow, type PageIndex, type PageRow, type SearchHit, type SearchOptions } from "../core/pageindex.js";
 import { stem } from "../core/paths.js";
 
 /** The part of the D1 API this module uses. */
@@ -25,6 +25,8 @@ interface Row {
   tags: string;
   meta: string;
   body: string;
+  page_date: string;
+  phrase?: number;
   snippet?: string;
 }
 
@@ -35,11 +37,11 @@ export class D1Index implements PageIndex {
     const m = pageMeta(text);
     return this.db
       .prepare(
-        `INSERT INTO pages (kb, path, title, summary, tags, meta, body, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `INSERT INTO pages (kb, path, title, summary, tags, meta, body, page_date, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
          ON CONFLICT (kb, path) DO UPDATE SET title = excluded.title, summary = excluded.summary, tags = excluded.tags,
-           meta = excluded.meta, body = excluded.body, updated_at = excluded.updated_at`,
+           meta = excluded.meta, body = excluded.body, page_date = excluded.page_date, updated_at = excluded.updated_at`,
       )
-      .bind(kb, path, m.title || stem(path), m.summary, m.tags.join(" "), JSON.stringify(m.frontmatter ?? {}), text);
+      .bind(kb, path, m.title || stem(path), m.summary, m.tags.join(" "), JSON.stringify(m.frontmatter ?? {}), text, pageDate(text));
   }
 
   async upsert(kb: string, path: string, text: string): Promise<void> {
@@ -74,47 +76,58 @@ export class D1Index implements PageIndex {
     return results.map((r) => ({ kb: r.kb, path: r.path, title: r.title, summary: r.summary, tags: r.tags ? r.tags.split(" ") : [], meta: safeJson(r.meta) }));
   }
 
-  private async match(kbs: string[], expr: string, dir: string, limit: number): Promise<Row[]> {
+  private async match(kbs: string[], expr: string, dir: string, limit: number, phrase: string): Promise<Row[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT p.kb, p.path, p.title, p.summary, snippet(pages_fts, 3, '', '', '…', 16) AS snippet
+        `SELECT p.kb, p.path, p.title, p.summary, p.page_date, snippet(pages_fts, 3, '', '', '…', 16) AS snippet,
+           (? != '' AND instr(lower(p.title || ' ' || p.summary || ' ' || p.body), ?) > 0) AS phrase
          FROM pages_fts JOIN pages p ON p.id = pages_fts.rowid
          WHERE pages_fts MATCH ? AND p.kb IN (${marks(kbs.length)}) AND substr(p.path, 1, length(?)) = ?
          ORDER BY bm25(pages_fts, 10.0, 4.0, 2.0, 1.0) LIMIT ?`,
       )
-      .bind(expr, ...kbs, dir, dir, limit)
+      .bind(phrase, phrase, expr, ...kbs, dir, dir, limit)
       .all<Row>();
     return results;
   }
 
   async search(kbs: string[], query: string, opts: SearchOptions): Promise<SearchHit[]> {
-    const ts = terms(query);
+    const ts = keyTerms(query);
     if (!ts.length || !kbs.length) return [];
     const dir = opts.dir ? opts.dir.replace(/\/?$/, "/") : "";
+    const phrase = phraseOf(query);
+    const pool = Math.max(100, opts.max * 5);
     const { results: exact } = await this.db
-      .prepare(`SELECT kb, path, title, summary, body FROM pages WHERE kb IN (${marks(kbs.length)}) AND lower(title) = lower(?) AND substr(path, 1, length(?)) = ?`)
+      .prepare(`SELECT kb, path, title, summary, body, page_date FROM pages WHERE kb IN (${marks(kbs.length)}) AND lower(title) = lower(?) AND substr(path, 1, length(?)) = ?`)
       .bind(...kbs, query.trim(), dir, dir)
       .all<Row>();
-    let rows = await this.match(kbs, ts.map(quote).join(" "), dir, opts.max * 3);
-    if (!rows.length && ts.length > 1) rows = await this.match(kbs, ts.map(quote).join(" OR "), dir, opts.max * 3);
+    // Every term first. When that gives fewer than max hits, top up with pages that hold any term.
+    let rows = await this.match(kbs, ts.map(quote).join(" "), dir, pool, phrase);
+    if (rows.length < opts.max && ts.length > 1) rows = [...rows, ...(await this.match(kbs, ts.map(quote).join(" OR "), dir, pool, phrase))];
     const seen = new Set<string>();
-    const merged: SearchHit[] = [];
-    for (const r of [...exact.map((e) => ({ ...e, snippet: snippetOf(e.body, query) })), ...rows]) {
+    const merged: (SearchHit & { phrase: boolean; date: string })[] = [];
+    const all = [...exact.map((e) => ({ ...e, snippet: snippetOf(e.body, query), phrase: hasPhrase(e.body, phrase) ? 1 : 0 })), ...rows];
+    for (const r of all) {
       const k = `${r.kb}:${r.path}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      merged.push({ kb: r.kb, path: r.path, title: r.title, summary: r.summary, snippet: (r.snippet ?? "").replace(/\s+/g, " ").trim() });
+      merged.push({ kb: r.kb, path: r.path, title: r.title, summary: r.summary, snippet: (r.snippet ?? "").replace(/\s+/g, " ").trim(), phrase: !!r.phrase, date: r.page_date ?? "" });
     }
-    return rankByTitle(query, merged).slice(0, opts.max);
+    return rankHits(query, merged)
+      .slice(0, opts.max)
+      .map(({ kb, path, title, summary, snippet }) => ({ kb, path, title, summary, snippet }));
   }
 
-  async candidates(kbs: string[], needle: string, limit: number): Promise<BodyRow[]> {
+  async candidates(kbs: string[], needle: string, limit: number, dir = ""): Promise<BodyRow[]> {
     if (!kbs.length) return [];
+    const d = dir ? dir.replace(/\/?$/, "/") : "";
     const { results } = await this.db
-      .prepare(`SELECT kb, path, title, body FROM pages WHERE kb IN (${marks(kbs.length)}) AND instr(lower(body), lower(?)) > 0 LIMIT ?`)
-      .bind(...kbs, needle, limit)
+      .prepare(
+        `SELECT kb, path, title, body, page_date FROM pages WHERE kb IN (${marks(kbs.length)}) AND instr(lower(body), lower(?)) > 0
+           AND substr(path, 1, length(?)) = ? ORDER BY page_date DESC, path LIMIT ?`,
+      )
+      .bind(...kbs, needle, d, d, limit)
       .all<Row>();
-    return results.map((r) => ({ kb: r.kb, path: r.path, title: r.title, body: r.body }));
+    return results.map((r) => ({ kb: r.kb, path: r.path, title: r.title, body: r.body, date: r.page_date }));
   }
 }
 

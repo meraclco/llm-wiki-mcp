@@ -46,7 +46,8 @@ export function instructions(kbs: KbDef[]): string {
     kbLines(kbs),
     SOURCE_OF_TRUTH,
     "Load the KB's guide skill (skill://<kb>/<kb>-guide/SKILL.md or the *-guide skill that skills/list shows). If your client has no skills support, call `guide`.",
-    "Then use map or search, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
+    "Then use map, search or grep, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
+    "A search miss does not prove the notes lack a fact. Before you tell the user that the notes do not have it, try other words, grep a short phrase, and read the project hub and log.md.",
   ].join("\n");
 }
 
@@ -97,7 +98,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "search",
     {
-      description: `Search the user's own notes, the source of truth about the user, their people, life, work and projects. Use it before you answer a question about the user, and prefer it over chat memory. Full-text: ranks exact title first, then title hits, then body hits. Returns kb:path, title, summary and a snippet.\n${kbList}`,
+      description: `Search the user's own notes, the source of truth about the user, their people, life, work and projects. Use it before you answer a question about the user, and prefer it over chat memory. Full-text with English stemming. Ranks exact title first, then title hits, then pages that hold the query as a phrase, then the rest; recently changed pages rank higher. Returns kb:path, title, summary and a snippet. A miss does not prove the notes lack it: try other words, raise max, or use grep.\n${kbList}`,
       inputSchema: {
         kb: kbArg,
         query: z.string().describe("Words to find."),
@@ -108,6 +109,22 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
       annotations: RO,
     },
     wrap(({ kb, query, dir, max, include_readable }) => service.search(service.access.kb(kb).id, query, { dir, max, include_readable })),
+  );
+
+  server.registerTool(
+    "grep",
+    {
+      description: `Find every line of the user's notes that contains a word or phrase, case-insensitive, like grep. Returns kb:path:line: text, newest pages first. Use it to check a fact (a name, an ID such as TAS-35, a phrase such as "LinkedIn post") when search does not show it.\n${kbList}`,
+      inputSchema: {
+        kb: kbArg,
+        text: z.string().describe("The exact text to find, for example TAS-35 or LinkedIn post. Not a regex."),
+        dir: z.string().optional().describe("Limit to a KB-relative folder, for example wiki/projects."),
+        max: z.number().int().min(1).max(500).optional().describe("Most lines to return. Default: 50."),
+        include_readable: z.boolean().optional().describe("Also search the KBs this KB reads. Default: true."),
+      },
+      annotations: RO,
+    },
+    wrap(({ kb, text, dir, max, include_readable }) => service.grep(service.access.kb(kb).id, text, { dir, max, include_readable })),
   );
 
   server.registerTool(
