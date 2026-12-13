@@ -42,8 +42,9 @@ describe("SqliteD1 with D1Index", () => {
 
 import { setStatus } from "../src/core/service.js";
 describe("setStatus", () => {
-  it("replaces the section body up to the next heading", () => {
-    expect(setStatus("# T\n\n## Status\nold\nold2\n\n## Next\nn\n", "new")).toBe("# T\n\n## Status\nnew\n\n## Next\nn\n");
+  it("puts the new paragraph on top and keeps the most recent older ones", () => {
+    expect(setStatus("# T\n\n## Status\np1 a\np1 b\n\np2\n\n## Next\nn\n", "new")).toBe("# T\n\n## Status\nnew\n\np1 a\np1 b\n\np2\n\n## Next\nn\n");
+    expect(setStatus("## Status\na\n\nb\n\nc\n", "new", 2)).toBe("## Status\nnew\n\na\n\nb\n");
   });
   it("adds the section before the first ## heading", () => {
     expect(setStatus("# T\n\nintro\n\n## Next\nn\n", "new")).toBe("# T\n\nintro\n\n## Status\nnew\n\n## Next\nn\n");

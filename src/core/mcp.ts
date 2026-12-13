@@ -225,7 +225,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "append_log",
     {
-      description: "Append '## [YYYY-MM-DD] type | title' and bullets to log.md. Retries conflicts itself. Call it before your final reply in every session that changed a project's state. With `project` and `status`, it also replaces the hub's '## Status' section, so the hub stays current.",
+      description: "Append '## [YYYY-MM-DD] type | title' and bullets to log.md. Retries conflicts itself. Call it before your final reply in every session that changed a project's state. With `project` and `status`, it also puts a dated paragraph on top of the hub's '## Status' section (older paragraphs stay below), so the hub stays current.",
       inputSchema: {
         kb: kbArg,
         type: z.string().describe("One lowercase word, for example ingest, query, lint or note."),
@@ -233,7 +233,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
         bullets: z.array(z.string()).min(1).describe("One fact per bullet."),
         pages: z.array(z.string()).optional().describe("Page titles touched, without brackets."),
         project: z.string().optional().describe("Project name (hub page title). Required with status."),
-        status: z.string().optional().describe("The project's current state in one short paragraph: what is live, what is done, what is open. It replaces the hub's Status section, dated today."),
+        status: z.string().optional().describe("The project's current state in one short paragraph: what is live, what is done, what is open. It goes on top of the hub's Status section, dated today."),
       },
       annotations: WRITE,
     },

@@ -494,14 +494,15 @@ export function upsertIndexLine(text: string, page: string, summary: string, sec
   return { text: lines.join("\n"), replaced: false };
 }
 
-/** Replaces the body of the page's "## Status" section, or adds the section before the first "## " heading. */
-export function setStatus(text: string, body: string): string {
+/** Puts `body` on top of the page's "## Status" section and keeps the `keep` most recent older paragraphs. Adds the section before the first "## " heading if it is missing. */
+export function setStatus(text: string, body: string, keep = 4): string {
   const lines = text.split("\n");
   const start = lines.findIndex((l) => /^##\s+Status\s*$/i.test(l));
   if (start >= 0) {
     let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l));
     if (end < 0) end = lines.length;
-    return [...lines.slice(0, start + 1), body, "", ...lines.slice(end)].join("\n");
+    const old = lines.slice(start + 1, end).join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).slice(0, keep);
+    return [...lines.slice(0, start + 1), [body, ...old].join("\n\n"), "", ...lines.slice(end)].join("\n");
   }
   const first = lines.findIndex((l) => /^##\s/.test(l));
   const at = first >= 0 ? first : lines.length;
