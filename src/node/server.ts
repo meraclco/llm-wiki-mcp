@@ -1,5 +1,6 @@
 // Node entry: runs the Worker's fetch handler behind a plain HTTP server.
 // D1 and KV live in one SQLite file. Caddy in front gives HTTPS and passes Host and X-Forwarded-Proto.
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import worker from "../worker/index.js";
@@ -19,7 +20,7 @@ setInterval(() => kv.sweep(), 60 * 60 * 1000).unref();
 const env: Env = {
   DB: new SqliteD1(db),
   OAUTH_KV: kv,
-  KB_CONFIG: need("KB_CONFIG"),
+  KB_CONFIG: process.env.KB_CONFIG_FILE ? readFileSync(process.env.KB_CONFIG_FILE, "utf8") : need("KB_CONFIG"),
   GITHUB_TOKEN: need("GITHUB_TOKEN"),
   ALLOWED_GITHUB_LOGINS: process.env.ALLOWED_GITHUB_LOGINS,
   TZ_OFFSET_MINUTES: process.env.TZ_OFFSET_MINUTES,

@@ -18,6 +18,7 @@ mkdir -p /opt/aios-kb/data
 cp server.mjs server.mjs.map /opt/aios-kb/ 2>/dev/null || cp server.mjs /opt/aios-kb/
 rm -rf /opt/aios-kb/migrations && cp -r migrations /opt/aios-kb/
 install -m 600 env /opt/aios-kb/.env
+install -m 644 kb-config.json /opt/aios-kb/kb-config.json
 chown -R aioskb:aioskb /opt/aios-kb
 # Services
 cp aios-kb.service /etc/systemd/system/

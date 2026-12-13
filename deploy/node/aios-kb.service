@@ -7,7 +7,7 @@ Wants=network-online.target
 User=aioskb
 WorkingDirectory=/opt/aios-kb
 EnvironmentFile=/opt/aios-kb/.env
-Environment=NODE_ENV=production DB_PATH=/opt/aios-kb/data/kb.db MIGRATIONS_DIR=/opt/aios-kb/migrations PORT=8787 HOST=127.0.0.1
+Environment=NODE_ENV=production DB_PATH=/opt/aios-kb/data/kb.db MIGRATIONS_DIR=/opt/aios-kb/migrations KB_CONFIG_FILE=/opt/aios-kb/kb-config.json PORT=8787 HOST=127.0.0.1
 ExecStart=/usr/bin/node --no-warnings --enable-source-maps /opt/aios-kb/server.mjs
 Restart=always
 RestartSec=3
