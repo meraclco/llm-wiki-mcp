@@ -15,7 +15,7 @@ apt-get update -y && apt-get install -y caddy
 # App user and files
 id aioskb >/dev/null 2>&1 || useradd --system --home /opt/aios-kb --shell /usr/sbin/nologin aioskb
 mkdir -p /opt/aios-kb/data
-cp server.mjs server.mjs.map /opt/aios-kb/ 2>/dev/null || cp server.mjs /opt/aios-kb/
+cp server.mjs server.mjs.map token.mjs /opt/aios-kb/ 2>/dev/null || cp server.mjs /opt/aios-kb/
 rm -rf /opt/aios-kb/migrations && cp -r migrations /opt/aios-kb/
 install -m 600 env /opt/aios-kb/.env
 install -m 644 kb-config.json /opt/aios-kb/kb-config.json

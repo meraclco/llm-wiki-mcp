@@ -9,3 +9,5 @@ The Worker code runs unchanged on Node: `src/node/server.ts` serves it over HTTP
 4. Point the DNS name at the server with the Cloudflare proxy off. Caddy then gets the certificate.
 
 Update: rebuild, copy `server.mjs` (and new `migrations/`), `sudo systemctl restart aios-kb`. Migrations run at start.
+
+Bot tokens: `sudo -u aioskb node --no-warnings /opt/aios-kb/token.mjs list | create <name> | revoke <name>`.
