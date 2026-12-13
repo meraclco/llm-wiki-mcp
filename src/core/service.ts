@@ -223,7 +223,14 @@ export class KbService {
       if (!this.d.local) throw new KbError("BAD_INPUT", "`cwd` works only in the local server.", "pass the project `name` instead.");
       p = await this.d.local.projectForCwd(cwd, all);
     }
-    if (!p) throw notFound(`A project page for ${name ?? repo ?? cwd}`, "call project with no name to list the projects, or add `remote:` with the git remote URL to the hub frontmatter.");
+    if (!p) {
+      throw notFound(
+        `A project page for ${name ?? repo ?? cwd}`,
+        repo
+          ? `if this repo is a new project, create its hub now: write_page "wiki/projects/<Name>/<Name>.md" with frontmatter (type: project, status: active, remote: ${repo}) and sections "## Status" and "## Next steps", then index_entry. If it belongs to a listed project, add \`remote: ${repo}\` to that hub's frontmatter. Call project with no name to list the projects.`
+          : "call project with no name to list the projects, or add `remote:` with the git remote URL to the hub frontmatter.",
+      );
+    }
     const hub = await this.readText(this.storage(kb), kb, p.path);
     let sub = "";
     const folder = p.path.split("/").length === 4;
@@ -232,7 +239,8 @@ export class KbService {
       const pages = (await this.d.index.list(kb, dir)).filter((x) => x.path !== p!.path);
       if (pages.length) sub = `\n\n---\nSubpages (open them with read):\n` + pages.map((x) => `- ${x.path}${x.summary ? " — " + x.summary.slice(0, 200) : ""}`).join("\n");
     }
-    return `${kb}:${p.path} sha=${hub.sha}\n\n${hub.text}${sub}`;
+    const footer = `\n\n---\nBefore you finish: if this session changes ${stem(p.path)}'s state, call append_log with project "${stem(p.path)}" and status (the new Status paragraph).`;
+    return `${kb}:${p.path} sha=${hub.sha}\n\n${hub.text}${sub}${footer}`;
   }
 
   async backlinks(kb: string, page: string): Promise<string> {
@@ -335,15 +343,27 @@ export class KbService {
     throw last;
   }
 
-  async appendLog(kb: string, type: string, title: string, bullets: string[], pages: string[] = []): Promise<string> {
+  async appendLog(kb: string, type: string, title: string, bullets: string[], pages: string[] = [], project?: string, status?: string): Promise<string> {
     this.access.kb(kb);
+    if (status?.trim() && !project?.trim()) throw new KbError("BAD_INPUT", "`status` needs `project`.", "pass the project name (the hub page title) with status.");
+    let hubNote = "";
+    if (project?.trim()) {
+      const hub = (await this.projects(kb)).find((x) => stem(x.path).toLowerCase() === project.trim().toLowerCase() || x.title.toLowerCase() === project.trim().toLowerCase());
+      if (!hub) throw notFound(`A project page for ${project}`, "call project with no name to list the projects, or create the hub first.");
+      if (status?.trim()) {
+        const date = this.now().slice(0, 10);
+        const c = await this.retry(kb, hub.path, (text) => this.prepare(kb, hub.path, setStatus(text ?? "", `${date}: ${status.trim()}`), false), `status: ${stem(hub.path)}`);
+        hubNote = ` Status of ${stem(hub.path)} updated, commit ${c.slice(0, 12)}.`;
+      }
+      if (!pages.some((x) => x.replace(/^\[\[|\]\]$/g, "").toLowerCase() === stem(hub.path).toLowerCase())) pages = [stem(hub.path), ...pages];
+    }
     if (!/^[a-z][a-z-]{0,23}$/.test(type ?? "")) throw new KbError("BAD_INPUT", `type "${type}" is not a lowercase word.`, "use a type such as ingest, query, lint or note.");
     if (!title?.trim() || !bullets?.length) throw new KbError("BAD_INPUT", "A log entry needs a title and at least one bullet.", "pass title and bullets.");
     const date = this.now().slice(0, 10);
     const lines = [`## [${date}] ${type} | ${title.trim()}`, ...bullets.map((b) => `- ${String(b).replace(/^-\s*/, "").trim()}`)];
     if (pages.length) lines.push(`- pages touched: ${pages.map((p) => `[[${p.replace(/^\[\[|\]\]$/g, "")}]]`).join(", ")}`);
     const commit = await this.retry(kb, "log.md", (text) => (text ?? "# Log\n").replace(/\n*$/, "\n\n") + lines.join("\n") + "\n", `${type}: ${title.trim()}`);
-    return `Logged in ${kb}:log.md. Commit ${commit.slice(0, 12)}.`;
+    return `Logged in ${kb}:log.md. Commit ${commit.slice(0, 12)}.${hubNote}`;
   }
 
   async indexEntry(kb: string, page: string, summary: string, section: string, tags: string[] = []): Promise<string> {
@@ -472,4 +492,18 @@ export function upsertIndexLine(text: string, page: string, summary: string, sec
   if (i === end) while (i > h + 1 && !lines[i - 1].trim()) i--;
   lines.splice(i, 0, entry);
   return { text: lines.join("\n"), replaced: false };
+}
+
+/** Replaces the body of the page's "## Status" section, or adds the section before the first "## " heading. */
+export function setStatus(text: string, body: string): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => /^##\s+Status\s*$/i.test(l));
+  if (start >= 0) {
+    let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l));
+    if (end < 0) end = lines.length;
+    return [...lines.slice(0, start + 1), body, "", ...lines.slice(end)].join("\n");
+  }
+  const first = lines.findIndex((l) => /^##\s/.test(l));
+  const at = first >= 0 ? first : lines.length;
+  return [...lines.slice(0, at), "## Status", body, "", ...lines.slice(at)].join("\n");
 }

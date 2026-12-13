@@ -40,6 +40,10 @@ export function kbLines(kbs: KbDef[]): string {
 const SOURCE_OF_TRUTH =
   "These KBs are the user's own notes and the source of truth about the user: their people, life, work and projects. Before you answer a question about the user or their affairs, search the matching KB. Prefer the KBs over chat memory and general knowledge.";
 
+/** The KB stays current only if sessions write back. This rule travels with the server, so no client needs local setup. */
+export const WRITE_BACK =
+  "Write back before you finish. When the work in a session changes a project's state (a decision, a release or deploy, a send, a result, a new project or a status change), record it in the KB before your final reply: call append_log with `project` and `status`, so the log and the project hub's Status change together. Put a decision on the project's Decisions page if it has one. A new project gets a hub first (see project). A session that only read or answered a question writes nothing.";
+
 export function instructions(kbs: KbDef[]): string {
   return [
     `This server gives you markdown knowledge bases (KBs). Every tool takes \`kb\`.`,
@@ -48,6 +52,7 @@ export function instructions(kbs: KbDef[]): string {
     "Load the KB's guide skill (skill://<kb>/<kb>-guide/SKILL.md or the *-guide skill that skills/list shows). If your client has no skills support, call `guide`.",
     "Then use map, search or grep, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
     "A search miss does not prove the notes lack a fact. Before you tell the user that the notes do not have it, try other words, grep a short phrase, and read the project hub and log.md.",
+    WRITE_BACK,
   ].join("\n");
 }
 
@@ -220,17 +225,19 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "append_log",
     {
-      description: "Append '## [YYYY-MM-DD] type | title' and bullets to log.md. Retries conflicts itself. Call it once after a session that changed the KB.",
+      description: "Append '## [YYYY-MM-DD] type | title' and bullets to log.md. Retries conflicts itself. Call it before your final reply in every session that changed a project's state. With `project` and `status`, it also replaces the hub's '## Status' section, so the hub stays current.",
       inputSchema: {
         kb: kbArg,
         type: z.string().describe("One lowercase word, for example ingest, query, lint or note."),
         title: z.string(),
         bullets: z.array(z.string()).min(1).describe("One fact per bullet."),
         pages: z.array(z.string()).optional().describe("Page titles touched, without brackets."),
+        project: z.string().optional().describe("Project name (hub page title). Required with status."),
+        status: z.string().optional().describe("The project's current state in one short paragraph: what is live, what is done, what is open. It replaces the hub's Status section, dated today."),
       },
       annotations: WRITE,
     },
-    wrap(({ kb, type, title, bullets, pages }) => service.appendLog(service.access.kb(kb).id, type, title, bullets, pages)),
+    wrap(({ kb, type, title, bullets, pages, project, status }) => service.appendLog(service.access.kb(kb).id, type, title, bullets, pages, project, status)),
   );
 
   server.registerTool(

@@ -1,0 +1,21 @@
+[Unit]
+Description=llm-wiki-mcp (AI OS knowledge bases)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=aioskb
+WorkingDirectory=/opt/aios-kb
+EnvironmentFile=/opt/aios-kb/.env
+Environment=NODE_ENV=production DB_PATH=/opt/aios-kb/data/kb.db MIGRATIONS_DIR=/opt/aios-kb/migrations PORT=8787 HOST=127.0.0.1
+ExecStart=/usr/bin/node --no-warnings --enable-source-maps /opt/aios-kb/server.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/aios-kb/data
+
+[Install]
+WantedBy=multi-user.target

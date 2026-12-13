@@ -234,6 +234,26 @@ describe("write tools", () => {
     expect(await err(svc.appendLog("work", "Bad Type", "x", ["y"]))).toMatch(/^BAD_INPUT/);
   });
 
+  it("append_log with project and status updates the hub's Status and logs the hub", async () => {
+    const r = await svc.appendLog("work", "note", "Alpha shipped", ["v1 live"], [], "Alpha", "v1 is live; billing is open.");
+    expect(r).toMatch(/Status of Alpha updated/);
+    const hub = file("work", "wiki/projects/Alpha/Alpha.md");
+    expect(hub).toMatch(/## Status\n\d{4}-\d\d-\d\d: v1 is live; billing is open\.\n/);
+    await svc.appendLog("work", "note", "Alpha again", ["x"], [], "Alpha", "v2 is live.");
+    const hub2 = file("work", "wiki/projects/Alpha/Alpha.md");
+    expect(hub2.match(/## Status/g)?.length).toBe(1);
+    expect(hub2).toContain("v2 is live.");
+    expect(hub2).not.toContain("billing is open");
+    expect(file("work", "log.md")).toContain("- pages touched: [[Alpha]]");
+    expect(await err(svc.appendLog("work", "note", "x", ["y"], [], undefined, "s"))).toMatch(/^BAD_INPUT/);
+    expect(await err(svc.appendLog("work", "note", "x", ["y"], [], "Nope", "s"))).toMatch(/^NOT_FOUND/);
+  });
+
+  it("project ends with the write-back footer and a repo miss says how to create the hub", async () => {
+    expect(await svc.project("work", "alpha")).toMatch(/Before you finish: .*append_log with project "Alpha"/);
+    expect(await err(svc.project("work", undefined, undefined, "git@github.com:someone/nothing.git"))).toMatch(/create its hub now/);
+  });
+
   it("index_entry inserts in order and replaces", async () => {
     await svc.indexEntry("work", "Beta", "beta project", "wiki/projects/", ["project"]);
     expect(file("work", "index.md")).toMatch(/- \[\[Alpha\]\] — a \(#x\)\n- \[\[Beta\]\] — beta project \(#project\)\n- \[\[Zeta\]\]/);
