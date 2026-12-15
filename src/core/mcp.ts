@@ -49,7 +49,7 @@ export function instructions(kbs: KbDef[]): string {
     `This server gives you markdown knowledge bases (KBs). Every tool takes \`kb\`.`,
     kbLines(kbs),
     SOURCE_OF_TRUTH,
-    "Load the KB's guide skill (skill://<kb>/<kb>-guide/SKILL.md or the *-guide skill that skills/list shows). If your client has no skills support, call `guide`.",
+    "Before your first write, call `guide` with the KB id. It returns the KB's rules (its *-guide skill), projects and recent log. A client with skills support may load the *-guide skill from skills/list instead.",
     "Then use map, search or grep, and read only the pages you need. Every write is one git commit. Pass the sha from read when you edit.",
     "A search miss does not prove the notes lack a fact. Before you tell the user that the notes do not have it, try other words, grep a short phrase, and read the project hub and log.md.",
     WRITE_BACK,
@@ -83,7 +83,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
   server.registerTool(
     "guide",
     {
-      description: "Start here when your client has no skills support. Returns the KB list with read access, the skills, the KB's guide skill text, its projects and the last 10 log entries.",
+      description: "Call this before your first write to a KB. Returns the KB list with read access, the skills, the KB's rules (its guide skill), its projects and the last 10 log entries.",
       inputSchema: { kb: kbArg },
       annotations: RO,
     },
@@ -177,7 +177,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
     "write_page",
     {
       description:
-        "Create a page, or replace one with sha and overwrite: true. One git commit. Allowed in wiki/, documents/, new files in sources/, index.md and log.md. Only .md files. A wiki page needs the header (# Title, **Summary**, **Tags**); the server sets Created and Last Updated.",
+        "Create a page, or replace one with sha and overwrite: true. One git commit. Allowed in wiki/, documents/, new files in sources/, index.md and log.md. Only .md files. A wiki page needs the header (# Title, **Summary**, **Tags**); the server sets Created and Last Updated. Before your first write in a session, call guide for this KB's rules.",
       inputSchema: {
         kb: kbArg,
         path: z.string().describe("KB-relative path, for example wiki/topics/Example.md."),
@@ -195,7 +195,7 @@ export function createMcpServer(service: KbService, skills: Skills, opts: McpOpt
     "edit_page",
     {
       description:
-        "Change part of a page. One git commit. Ops: replace (old_string, new_string), append (text), replace_section (section, content), insert_after_section (section, content), set_metadata (fields). Needs the sha from read. The reply shows the lines around the change.",
+        "Change part of a page. One git commit. Ops: replace (old_string, new_string), append (text), replace_section (section, content), insert_after_section (section, content), set_metadata (fields). Needs the sha from read. Change only what the user asked for. The reply shows the lines around the change. Before your first write in a session, call guide for this KB's rules.",
       inputSchema: {
         kb: kbArg,
         path: z.string(),

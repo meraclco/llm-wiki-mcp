@@ -43,6 +43,15 @@ export type EditOp =
 
 const RETRIES = 3;
 
+/** Reminders in write replies: a client may skip the guide, so the next step travels with the write itself. */
+export const NEXT_AFTER_NEW_PAGE =
+  "Next: call index_entry for this page and link it from a related page. Before your final reply, call append_log once for this session.";
+export const NEXT_AFTER_WRITE =
+  "Before your final reply, call append_log once for this session. If a project's state changed, pass project and status.";
+
+/** log.md and index.md are the bookkeeping files: a write there needs no reminder. */
+const needsReminder = (path: string) => path !== "log.md" && path !== "index.md";
+
 export class KbService {
   readonly access: Access;
   constructor(private readonly d: ServiceDeps) {
@@ -305,6 +314,7 @@ export class KbService {
       reply += `\nBacklinks: ${linked.join(", ") || "(none)"}`;
       reply += `\nUnlinked mentions of "${title}": ${mentioned.join(", ") || "(none)"}. Consider linking them with edit_page.`;
     }
+    if (needsReminder(path)) reply += `\n${!cur && isWikiPage(path) ? NEXT_AFTER_NEW_PAGE : NEXT_AFTER_WRITE}`;
     return reply;
   }
 
@@ -319,7 +329,8 @@ export class KbService {
     const next = this.prepare(kb, path, applyEdit(cur.text, edit), false);
     const res = await this.commitFile(kb, path, next, cur.sha, message || `mcp: edit ${path}`);
     const [a, b] = changedRange(cur.text.split("\n"), next.split("\n"));
-    return `Edited ${kb}:${path} (${edit.op}). Commit ${res.commit.slice(0, 12)}. New sha=${res.sha}.\n${context(next.split("\n"), a, b)}`;
+    const reply = `Edited ${kb}:${path} (${edit.op}). Commit ${res.commit.slice(0, 12)}. New sha=${res.sha}.\n${context(next.split("\n"), a, b)}`;
+    return needsReminder(path) ? `${reply}\n${NEXT_AFTER_WRITE}` : reply;
   }
 
   /** Read-modify-write with retries on REVISION_CONFLICT, for shared files. */

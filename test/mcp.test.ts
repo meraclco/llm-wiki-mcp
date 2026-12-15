@@ -36,7 +36,8 @@ describe("MCP surface", () => {
     const caps = client.getServerCapabilities() as Record<string, unknown> & { extensions?: Record<string, unknown> };
     expect(caps.resources).toBeDefined();
     expect(caps.extensions?.["io.modelcontextprotocol/skills"]).toEqual({ directoryRead: true });
-    expect(client.getInstructions()).toContain("If your client has no skills support, call `guide`.");
+    expect(client.getInstructions()).toContain("Before your first write, call `guide` with the KB id.");
+    expect(client.getInstructions()).not.toContain("<kb>-guide");
   });
 
   it("tells clients what each KB holds and to prefer it over chat memory", async () => {

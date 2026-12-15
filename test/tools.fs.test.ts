@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { KbService } from "../src/core/service.js";
+import { NEXT_AFTER_NEW_PAGE, NEXT_AFTER_WRITE, type KbService } from "../src/core/service.js";
 import { buildLocal } from "../src/local/build.js";
 import { git, makeFixture, page } from "./helpers.js";
 
@@ -195,6 +195,22 @@ describe("write tools", () => {
   it("refuses a link to a KB the page's KB cannot read", async () => {
     expect(await err(svc.writePage("work", "wiki/topics/Leak.md", page("Leak", "See [[life:Health]]")))).toMatch(/^KB_NOT_READABLE/);
     expect(await svc.writePage("life", "wiki/topics/Ok.md", page("Ok", "See [[work:Pricing]]"))).toMatch(/^Created/);
+  });
+
+  it("write replies remind the next step, except for log.md and index.md", async () => {
+    const created = await svc.writePage("work", "wiki/topics/Remind.md", page("Remind", "x"));
+    expect(created).toContain(NEXT_AFTER_NEW_PAGE);
+    const edited = await svc.editPage("work", "wiki/topics/Remind.md", shaOf(created), { op: "append", text: "y" });
+    expect(edited).toContain(NEXT_AFTER_WRITE);
+    const replaced = await svc.writePage("work", "wiki/topics/Remind.md", page("Remind", "z"), { sha: shaOf(edited), overwrite: true });
+    expect(replaced).toContain(NEXT_AFTER_WRITE);
+    expect(replaced).not.toContain(NEXT_AFTER_NEW_PAGE);
+    const doc = await svc.writePage("work", "documents/Remind Doc.md", "# Remind Doc\n");
+    expect(doc).toContain(NEXT_AFTER_WRITE);
+    const before = file("work", "index.md");
+    const out = await svc.editPage("work", "index.md", shaOf(await svc.read("work", "index.md")), { op: "append", text: "- [[Remind]] — r" });
+    expect(out).not.toContain(NEXT_AFTER_WRITE);
+    await svc.writePage("work", "index.md", before, { sha: shaOf(out), overwrite: true });
   });
 
   it("edit_page ops", async () => {
