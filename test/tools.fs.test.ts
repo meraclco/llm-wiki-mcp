@@ -259,7 +259,8 @@ describe("write tools", () => {
     const hub2 = file("work", "wiki/projects/Alpha/Alpha.md");
     expect(hub2.match(/## Status/g)?.length).toBe(1);
     expect(hub2).toContain("v2 is live.");
-    expect(hub2.indexOf("v2 is live.")).toBeLessThan(hub2.indexOf("billing is open"));
+    expect(hub2).not.toContain("billing is open");
+    expect(hub2).not.toMatch(/\d{4}-\d\d-\d\d: \d{4}-\d\d-\d\d/);
     expect(file("work", "log.md")).toContain("- pages touched: [[Alpha]]");
     expect(await err(svc.appendLog("work", "note", "x", ["y"], [], undefined, "s"))).toMatch(/^BAD_INPUT/);
     expect(await err(svc.appendLog("work", "note", "x", ["y"], [], "Nope", "s"))).toMatch(/^NOT_FOUND/);

@@ -46,6 +46,9 @@ describe("setStatus", () => {
     expect(setStatus("# T\n\n## Status\np1 a\np1 b\n\np2\n\n## Next\nn\n", "new")).toBe("# T\n\n## Status\nnew\n\np1 a\np1 b\n\np2\n\n## Next\nn\n");
     expect(setStatus("## Status\na\n\nb\n\nc\n", "new", 2)).toBe("## Status\nnew\n\na\n\nb\n");
   });
+  it("replaces a paragraph of the same date", () => {
+    expect(setStatus("## Status\n2026-12-17: a\n\n2026-12-16: b\n", "2026-12-17: c")).toBe("## Status\n2026-12-17: c\n\n2026-12-16: b\n");
+  });
   it("adds the section before the first ## heading", () => {
     expect(setStatus("# T\n\nintro\n\n## Next\nn\n", "new")).toBe("# T\n\nintro\n\n## Status\nnew\n\n## Next\nn\n");
   });

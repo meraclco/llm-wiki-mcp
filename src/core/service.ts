@@ -363,7 +363,7 @@ export class KbService {
       if (!hub) throw notFound(`A project page for ${project}`, "call project with no name to list the projects, or create the hub first.");
       if (status?.trim()) {
         const date = this.now().slice(0, 10);
-        const c = await this.retry(kb, hub.path, (text) => this.prepare(kb, hub.path, setStatus(text ?? "", `${date}: ${status.trim()}`), false), `status: ${stem(hub.path)}`);
+        const c = await this.retry(kb, hub.path, (text) => this.prepare(kb, hub.path, setStatus(text ?? "", /^\d{4}-\d\d-\d\d\b/.test(status.trim()) ? status.trim() : `${date}: ${status.trim()}`), false), `status: ${stem(hub.path)}`);
         hubNote = ` Status of ${stem(hub.path)} updated, commit ${c.slice(0, 12)}.`;
       }
       if (!pages.some((x) => x.replace(/^\[\[|\]\]$/g, "").toLowerCase() === stem(hub.path).toLowerCase())) pages = [stem(hub.path), ...pages];
@@ -505,14 +505,16 @@ export function upsertIndexLine(text: string, page: string, summary: string, sec
   return { text: lines.join("\n"), replaced: false };
 }
 
-/** Puts `body` on top of the page's "## Status" section and keeps the `keep` most recent older paragraphs. Adds the section before the first "## " heading if it is missing. */
+/** Puts `body` on top of the page's "## Status" section and keeps the `keep` most recent older paragraphs; a paragraph with the same date as `body` is replaced. Adds the section before the first "## " heading if it is missing. */
 export function setStatus(text: string, body: string, keep = 4): string {
   const lines = text.split("\n");
   const start = lines.findIndex((l) => /^##\s+Status\s*$/i.test(l));
   if (start >= 0) {
     let end = lines.findIndex((l, i) => i > start && /^#{1,2}\s/.test(l));
     if (end < 0) end = lines.length;
-    const old = lines.slice(start + 1, end).join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).slice(0, keep);
+    const day = body.match(/^(\d{4}-\d\d-\d\d)/)?.[1];
+    // A same-day update replaces that day's paragraph instead of stacking a second one.
+    const old = lines.slice(start + 1, end).join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !(day && p.startsWith(day))).slice(0, keep);
     return [...lines.slice(0, start + 1), [body, ...old].join("\n\n"), "", ...lines.slice(end)].join("\n");
   }
   const first = lines.findIndex((l) => /^##\s/.test(l));
