@@ -79,6 +79,11 @@ const server = createServer(async (req, res) => {
 const port = Number(process.env.PORT ?? 8787);
 server.listen(port, process.env.HOST ?? "127.0.0.1", () => console.log(`llm-wiki-mcp on ${process.env.HOST ?? "127.0.0.1"}:${port}`));
 
-const stop = () => server.close(() => Promise.allSettled([...pending]).then(() => (db.close(), process.exit(0))));
+// Stop fast: idle keep-alive connections would hold server.close() open until systemd kills the process (90 s).
+const stop = () => {
+  setTimeout(() => process.exit(0), 10_000).unref();
+  server.close(() => Promise.allSettled([...pending]).then(() => (db.close(), process.exit(0))));
+  server.closeIdleConnections();
+};
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
