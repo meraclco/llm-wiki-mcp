@@ -84,6 +84,7 @@ const stop = () => {
   setTimeout(() => process.exit(0), 10_000).unref();
   server.close(() => Promise.allSettled([...pending]).then(() => (db.close(), process.exit(0))));
   server.closeIdleConnections();
+  setTimeout(() => server.closeAllConnections(), 2_000).unref();
 };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
